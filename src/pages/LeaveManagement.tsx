@@ -64,16 +64,24 @@ const LeaveManagement = () => {
   const [selectedDay, setSelectedDay] = useState<Date | undefined>(new Date());
   const year = new Date().getFullYear();
 
+  const [quotaOverrides, setQuotaOverrides] = useState<Record<string, number>>({});
+
   const fetchAll = useCallback(async () => {
-    const [{ data: types }, { data: reqs }, { data: teamCal }, { data: bals }, { data: pf }, { data: hols }] = await Promise.all([
+    const [{ data: types }, { data: reqs }, { data: teamCal }, { data: bals }, { data: pf }, { data: hols }, { data: ownQuotas }] = await Promise.all([
       supabase.from("leave_types").select("*").eq("active", true).order("name"),
       supabase.from("leave_requests").select("*").order("start_date", { ascending: false }),
       supabase.rpc("get_team_leave_calendar"),
       supabase.from("leave_balances").select("*").eq("year", year),
       supabase.from("profiles").select("id, full_name, email, working_days"),
       supabase.from("holidays").select("*"),
+      user ? supabase.from("employee_leave_quotas" as any).select("leave_type_id, annual_quota").eq("user_id", user.id) : Promise.resolve({ data: [] }),
     ]);
     setLeaveTypes((types || []) as LeaveType[]);
+    const overrides: Record<string, number> = {};
+    ((ownQuotas || []) as { leave_type_id: string; annual_quota: number }[]).forEach((q) => {
+      overrides[q.leave_type_id] = q.annual_quota;
+    });
+    setQuotaOverrides(overrides);
     // Rows readable directly (own / managed) plus reason-free teammate calendar entries
     const direct = (reqs || []) as LeaveRequest[];
     const seen = new Set(direct.map((r) => r.id));
@@ -88,7 +96,7 @@ const LeaveManagement = () => {
     });
     setProfiles(map);
     setHolidays((hols || []) as Holiday[]);
-  }, [year]);
+  }, [year, user]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
   useRealtimeSubscription("leave_requests", fetchAll, "leave-reqs");
@@ -231,8 +239,10 @@ const LeaveManagement = () => {
           // at the moment this employee's first request for this leave type
           // was approved — that snapshot never updates again, so an admin
           // raising/lowering the default later silently stopped reaching
-          // anyone whose balance row already existed.
-          const allocated = t.annual_quota;
+          // anyone whose balance row already existed. An individual quota
+          // override for this employee, if admin set one, wins over that
+          // shared default.
+          const allocated = quotaOverrides[t.id] ?? t.annual_quota;
           const used = bal?.used ?? 0;
           const remaining = Math.max(0, allocated + (bal?.carried_forward ?? 0) - used);
           return (
