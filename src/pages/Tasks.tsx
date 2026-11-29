@@ -76,15 +76,18 @@ const Tasks = () => {
   const starredBoards = starredIds.map((id) => boardsById.get(id)).filter((b): b is Board => !!b);
   const recentBoards = recentIds.map((id) => boardsById.get(id)).filter((b): b is Board => !!b).slice(0, 5);
 
-  // "Your workspaces" = boards you own or are a member of. "Guest workspace"
-  // = every other board that still shows up here (RLS already limited
-  // `boards` to ones you can view — workspace-visibility boards for any
-  // role, legacy Public boards, or boards an admin can see without being a
-  // member) — surfaced separately so the Tasks home screen makes it obvious
-  // which boards you belong to vs. which are just viewable/open to anyone.
-  const yourBoards = boards.filter((b) => b.owner_id === user?.id || memberBoardIds.has(b.id));
-  const guestWorkspaceBoards = boards.filter(
-    (b) => b.owner_id !== user?.id && !memberBoardIds.has(b.id)
+  // Grouped purely by the board's own visibility (changing it from the
+  // board's three-dot menu moves it between sections immediately): a
+  // "private" board always lands in "Your workspaces", a "workspace"
+  // (company-wide) board always lands in "Guest workspace" — regardless of
+  // ownership or membership. Legacy "public" boards fall back to the old
+  // ownership/membership split since that visibility option no longer
+  // exists for new boards.
+  const yourBoards = boards.filter((b) =>
+    b.visibility === "private" || (b.visibility === "public" && (b.owner_id === user?.id || memberBoardIds.has(b.id)))
+  );
+  const guestWorkspaceBoards = boards.filter((b) =>
+    b.visibility === "workspace" || (b.visibility === "public" && b.owner_id !== user?.id && !memberBoardIds.has(b.id))
   );
 
   return (
