@@ -455,7 +455,7 @@ const TaskBoard = () => {
       supabase.from("task_comments").select("*").eq("task_id", t.id).order("created_at"),
       supabase.from("task_checklists").select("*").eq("task_id", t.id).order("position"),
       supabase.from("task_checklist_items").select("*").eq("task_id", t.id).order("position"),
-      supabase.from("task_attachments" as any).select("*").eq("task_id", t.id).order("created_at"),
+      supabase.from("task_card_attachments" as any).select("*").eq("task_id", t.id).order("created_at"),
     ]);
     if (openTaskIdRef.current !== t.id) return;
     setComments(data || []);
@@ -465,14 +465,14 @@ const TaskBoard = () => {
   };
 
   const refreshAttachments = async (taskId: string) => {
-    const { data } = await supabase.from("task_attachments" as any).select("*").eq("task_id", taskId).order("created_at");
+    const { data } = await supabase.from("task_card_attachments" as any).select("*").eq("task_id", taskId).order("created_at");
     if (openTaskIdRef.current !== taskId) return;
     setAttachments((data || []) as unknown as TaskAttachment[]);
   };
 
   const addAttachmentLink = async (url: string, name: string) => {
     if (!activeTask || !user) return;
-    const { error } = await supabase.from("task_attachments" as any).insert({
+    const { error } = await supabase.from("task_card_attachments" as any).insert({
       task_id: activeTask.id, kind: "link", url, name, created_by: user.id,
     });
     if (error) { toast.error(error.message); return; }
@@ -483,7 +483,7 @@ const TaskBoard = () => {
     if (!activeTask || !user) return;
     try {
       const [url] = await uploadAttachments([file], user.id);
-      const { error } = await supabase.from("task_attachments" as any).insert({
+      const { error } = await supabase.from("task_card_attachments" as any).insert({
         task_id: activeTask.id, kind: "file", url, name: file.name, created_by: user.id,
       });
       if (error) { toast.error(error.message); return; }
@@ -495,7 +495,7 @@ const TaskBoard = () => {
 
   const deleteAttachment = async (id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
-    const { error } = await supabase.from("task_attachments" as any).delete().eq("id", id);
+    const { error } = await supabase.from("task_card_attachments" as any).delete().eq("id", id);
     if (error) {
       toast.error(error.message);
       if (activeTask) refreshAttachments(activeTask.id);
