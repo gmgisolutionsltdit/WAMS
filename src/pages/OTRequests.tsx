@@ -20,7 +20,12 @@ import { applyOTFulfillment } from "@/lib/otFulfillment";
 import TimeWithMeridiem from "@/components/TimeWithMeridiem";
 import LateTimeRequestDialog from "@/components/LateTimeRequestDialog";
 import LeaveManagement from "@/pages/LeaveManagement";
-import { min48hDateISO, max2DaysAheadISO, isWithin48h, canBypass48h, RETRO_LOCK_MESSAGE } from "@/lib/dateRules";
+import { max2DaysAheadISO, canBypass48h } from "@/lib/dateRules";
+import {
+  OT_EMPLOYEE_MIN_HOURS_BEFORE, OT_MANAGER_MAX_WORKING_DAYS_AFTER,
+  isOtRequestTimelyForEmployee, isOtRequestTimelyForManager,
+} from "@/lib/otTiming";
+import type { WorkSchedule } from "@/lib/workSchedule";
 import AttachmentsInput from "@/components/AttachmentsInput";
 import AttachmentThumbnails from "@/components/AttachmentThumbnails";
 import { uploadAttachments } from "@/lib/attachments";
@@ -55,6 +60,11 @@ const OTRequests = () => {
   const [loading, setLoading] = useState(false);
 
   const [officeTimes, setOfficeTimes] = useState<{ start: string | null; end: string | null }>({ start: null, end: null });
+  // Own schedule + holidays, needed to judge the manager's 2-working-day
+  // submission window (see otTiming.ts) — not needed for a plain employee's
+  // 3-hours-before-start check, but harmless to fetch for everyone.
+  const [schedule, setSchedule] = useState<WorkSchedule | null>(null);
+  const [holidays, setHolidays] = useState<Map<string, string>>(new Map());
 
   // Own late/office-time-change requests, for the Late Time log
   const [myLateRequests, setMyLateRequests] = useState<any[]>([]);
@@ -127,10 +137,25 @@ const OTRequests = () => {
 
   useEffect(() => {
     if (!user) return;
-    supabase.from("profiles").select("office_start_time, office_end_time").eq("id", user.id).maybeSingle()
-      .then(({ data }) => {
-        if (data) setOfficeTimes({ start: data.office_start_time, end: data.office_end_time });
+    Promise.all([
+      supabase.from("profiles")
+        .select("office_start_time, office_end_time, working_days, company_wing")
+        .eq("id", user.id).maybeSingle(),
+      supabase.from("holidays").select("holiday_date, wing_names"),
+    ]).then(([{ data: prof }, { data: holidayRows }]) => {
+      if (prof) {
+        setOfficeTimes({ start: prof.office_start_time, end: prof.office_end_time });
+        setSchedule(prof as WorkSchedule);
+      }
+      // A holiday with no wing_names applies to everyone; otherwise only to
+      // its own wing — same rule the DB trigger applies server-side.
+      const wing = (prof as { company_wing?: string } | null)?.company_wing;
+      const map = new Map<string, string>();
+      (holidayRows || []).forEach((h: { holiday_date: string; wing_names: string[] | null }) => {
+        if (!h.wing_names?.length || !wing || h.wing_names.includes(wing)) map.set(h.holiday_date, "");
       });
+      setHolidays(map);
+    });
   }, [user]);
 
   useRealtimeSubscription("overtime_requests", () => {
@@ -146,13 +171,36 @@ const OTRequests = () => {
       toast.error(useCurrentTime ? "Please enter valid hours" : "Please enter valid start and end times");
       return;
     }
-    if (!canBypass48h(role) && !isWithin48h(date)) { toast.error(RETRO_LOCK_MESSAGE); return; }
+    // Overtime's own submission window, replacing the flat 48h retro lock:
+    // an employee must plan ahead (3h+ before the overtime starts), while a
+    // manager gets a 2-*working*-day grace period after it. Admin bypasses
+    // both, same as it always bypassed the old rule.
+    if (!canBypass48h(role)) {
+      if (role === "manager") {
+        if (!isOtRequestTimelyForManager(date, holidays, schedule)) {
+          toast.error(`Overtime requests must be submitted within ${OT_MANAGER_MAX_WORKING_DAYS_AFTER} working days.`);
+          return;
+        }
+      } else {
+        if (useCurrentTime || !startTime) {
+          toast.error(`Overtime requests must use Start/End time (not quick entry) and be submitted at least ${OT_EMPLOYEE_MIN_HOURS_BEFORE} hours before overtime begins.`);
+          return;
+        }
+        if (!isOtRequestTimelyForEmployee(date, startTime)) {
+          toast.error(`Overtime requests must be submitted at least ${OT_EMPLOYEE_MIN_HOURS_BEFORE} hours before overtime begins.`);
+          return;
+        }
+      }
+    }
     setLoading(true);
     try {
       const attachmentUrls = attachments.length ? await uploadAttachments(attachments, user.id) : [];
       const { data, error } = await supabase
         .from("overtime_requests")
-        .insert({ user_id: user.id, date, requested_hours: calculatedHours, original_hours: calculatedHours, reason, attachments: attachmentUrls })
+        .insert({
+          user_id: user.id, date, requested_hours: calculatedHours, original_hours: calculatedHours, reason, attachments: attachmentUrls,
+          start_time: !useCurrentTime && startTime ? startTime : null,
+        })
         .select()
         .single();
       if (error) throw error;
@@ -276,13 +324,27 @@ const OTRequests = () => {
                     <Input
                       type="date"
                       value={date}
-                      min={canBypass48h(role) ? undefined : min48hDateISO()}
+                      min={
+                        canBypass48h(role)
+                          ? undefined
+                          : role === "manager"
+                            // A loose UI bound only — 2 *working* days can span more
+                            // than 2 calendar days (weekends/holidays in between), so
+                            // this just keeps the picker from scrolling forever back;
+                            // isOtRequestTimelyForManager is the real gate at submit.
+                            ? format(new Date(Date.now() - 10 * 24 * 60 * 60 * 1000), "yyyy-MM-dd")
+                            : format(new Date(), "yyyy-MM-dd")
+                      }
                       max={max2DaysAheadISO()}
                       onChange={(e) => setDate(e.target.value)}
                       required
                     />
                     {!canBypass48h(role) && (
-                      <p className="text-xs text-muted-foreground">Limited to the last 48 hours, up to 2 days ahead.</p>
+                      <p className="text-xs text-muted-foreground">
+                        {role === "manager"
+                          ? `Must be submitted within ${OT_MANAGER_MAX_WORKING_DAYS_AFTER} working days.`
+                          : `Must use Start/End time and be submitted at least ${OT_EMPLOYEE_MIN_HOURS_BEFORE} hours before overtime begins.`}
+                      </p>
                     )}
                   </div>
                   <div className="space-y-2">
