@@ -15,13 +15,16 @@ CREATE TABLE IF NOT EXISTS public.task_attachments (
 );
 ALTER TABLE public.task_attachments ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Members view attachments" ON public.task_attachments;
 CREATE POLICY "Members view attachments" ON public.task_attachments FOR SELECT TO authenticated USING (
   EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_id AND (public.is_project_member(auth.uid(), t.project_id) OR t.assignee_id = auth.uid() OR public.has_role(auth.uid(),'admin')))
 );
+DROP POLICY IF EXISTS "Members create attachments" ON public.task_attachments;
 CREATE POLICY "Members create attachments" ON public.task_attachments FOR INSERT TO authenticated WITH CHECK (
   created_by = auth.uid()
   AND EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_id AND (public.project_role_of(auth.uid(), t.project_id) IN ('owner','member') OR t.assignee_id = auth.uid() OR public.has_role(auth.uid(),'admin')))
 );
+DROP POLICY IF EXISTS "Members delete attachments" ON public.task_attachments;
 CREATE POLICY "Members delete attachments" ON public.task_attachments FOR DELETE TO authenticated USING (
   EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_id AND (public.project_role_of(auth.uid(), t.project_id) IN ('owner','member') OR t.assignee_id = auth.uid() OR public.has_role(auth.uid(),'admin')))
 );
