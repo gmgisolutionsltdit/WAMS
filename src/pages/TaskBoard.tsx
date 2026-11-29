@@ -742,6 +742,11 @@ const TaskBoard = () => {
   }
 
   const isOwnerOrAdmin = project.owner_id === user?.id || role === "admin";
+  // A board member explicitly promoted to the "Owner" member-role (Share
+  // dialog) can change Visibility too — same as the actual project owner
+  // or a global admin — without taking over projects.owner_id itself or
+  // gaining the board-owner-only actions (Close board, delete a list).
+  const canEditVisibility = isOwnerOrAdmin || members.some((m) => m.user_id === user?.id && m.role === "owner");
   // A Public-visibility board can be viewed by non-members, but the
   // "Members view tasks"/"Members manage boards" RLS policies only let
   // members, admins, or Workspace-visibility viewers mutate it — gate the
@@ -819,6 +824,7 @@ const TaskBoard = () => {
           <BoardMenu
             project={project}
             canEdit={isOwnerOrAdmin}
+            canEditVisibility={canEditVisibility}
             onOpenMembers={() => setMembersOpen(true)}
             onProjectUpdated={(patch) => setProject((p) => ({ ...p, ...patch }))}
             onTaskRestored={fetchAll}
