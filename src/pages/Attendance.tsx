@@ -472,11 +472,20 @@ const Attendance = () => {
       </Dialog>
 
       <Card>
-      <CardHeader>
-        <CardTitle className="text-green-600">{t("My Attendance History")}</CardTitle>
-        <p className="text-xs text-muted-foreground">
-          Multiple punches on the same day are merged into one record — expand a row to see each session.
-        </p>
+      <CardHeader className="flex flex-row items-start justify-between gap-3 flex-wrap">
+        <div>
+          <CardTitle className="text-green-600">{t("My Attendance History")}</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Multiple punches on the same day are merged into one record — expand a row to see each session.
+          </p>
+        </div>
+        {/* Day count for the month currently shown below — one attendance
+            record per calendar day (mergeDailySessions already merges
+            multiple punches into one row), so pagedDays.length is simply how
+            many days this month have an attendance entry. */}
+        <Badge variant="outline" className="shrink-0 text-sm font-medium">
+          {t("Present Days")}: {pagedDays.length}
+        </Badge>
       </CardHeader>
       <CardContent>
         <div className="overflow-x-auto">

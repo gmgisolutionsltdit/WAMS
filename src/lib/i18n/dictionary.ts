@@ -68,6 +68,7 @@ export const bn: Record<string, string> = {
 
   // Attendance
   "My Attendance History": "আমার উপস্থিতির ইতিহাস",
+  "Present Days": "উপস্থিত দিন",
   "Clock in to start tracking your time.": "আপনার সময় ট্র্যাক করা শুরু করতে ক্লক ইন করুন।",
   "Attendance Punch Card": "উপস্থিতি পাঞ্চ কার্ড",
   Start: "শুরু",
