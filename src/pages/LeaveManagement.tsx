@@ -226,7 +226,13 @@ const LeaveManagement = () => {
       <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-3">
         {leaveTypes.map((t) => {
           const bal = myBalances.find((b) => b.leave_type_id === t.id);
-          const allocated = bal?.allocated ?? t.annual_quota;
+          // Always the live default from Leave Defaults (EmployeeProfile's
+          // Setup tab), not the snapshot leave_balances.allocated was given
+          // at the moment this employee's first request for this leave type
+          // was approved — that snapshot never updates again, so an admin
+          // raising/lowering the default later silently stopped reaching
+          // anyone whose balance row already existed.
+          const allocated = t.annual_quota;
           const used = bal?.used ?? 0;
           const remaining = Math.max(0, allocated + (bal?.carried_forward ?? 0) - used);
           return (
