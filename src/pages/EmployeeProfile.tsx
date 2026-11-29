@@ -277,6 +277,10 @@ const EmployeeProfile = () => {
   // ---- Editable "Team" (Leave Defaults) — admin only, org-wide ----
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [savingLeave, setSavingLeave] = useState(false);
+  // Per-employee override of a leave type's quota — undefined means "no
+  // override row", "" means the admin cleared the input but hasn't saved
+  // yet; both mean "use the org-wide default above".
+  const [quotaOverrides, setQuotaOverrides] = useState<Record<string, string>>({});
 
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -398,12 +402,13 @@ const EmployeeProfile = () => {
   useEffect(() => {
     if (!canManageThisEmployee || !id) return;
     (async () => {
-      const [{ data: mgrs }, { data: wingRows }, { data: projectRows }, { data: memberRows }, { data: leaveTypeRows }] = await Promise.all([
+      const [{ data: mgrs }, { data: wingRows }, { data: projectRows }, { data: memberRows }, { data: leaveTypeRows }, { data: quotaRows }] = await Promise.all([
         supabase.rpc("manager_candidates"),
         supabase.from("company_wings").select("id, name, code, active").order("name", { ascending: true }),
         supabase.from("projects").select("id, name, key").eq("archived", false).order("name", { ascending: true }),
         supabase.from("project_members").select("project_id").eq("user_id", id),
         supabase.from("leave_types").select("*").order("name"),
+        supabase.from("employee_leave_quotas" as any).select("leave_type_id, annual_quota").eq("user_id", id),
       ]);
       setManagers(mgrs || []);
       setWings((wingRows || []) as WingRow[]);
@@ -412,6 +417,11 @@ const EmployeeProfile = () => {
       setMemberProjectIds(ids);
       setSelectedProjectIds(ids);
       setLeaveTypes((leaveTypeRows || []) as LeaveType[]);
+      const overrides: Record<string, string> = {};
+      ((quotaRows || []) as { leave_type_id: string; annual_quota: number }[]).forEach((q) => {
+        overrides[q.leave_type_id] = String(q.annual_quota);
+      });
+      setQuotaOverrides(overrides);
       await fetchDesignations();
     })();
   }, [canManageThisEmployee, id, fetchDesignations]);
@@ -636,6 +646,7 @@ const EmployeeProfile = () => {
   };
 
   const saveLeaveDefaults = async (): Promise<boolean> => {
+    if (!id || !user) return true;
     setSavingLeave(true);
     const updates = leaveTypes.map((lt) =>
       supabase.from("leave_types").update({
@@ -646,7 +657,16 @@ const EmployeeProfile = () => {
         sandwich_leave: lt.sandwich_leave,
       }).eq("id", lt.id)
     );
-    const results = await Promise.all(updates);
+    const overrideOps = leaveTypes.map((lt) => {
+      const raw = quotaOverrides[lt.id];
+      if (raw === undefined || raw === "") {
+        return supabase.from("employee_leave_quotas" as any).delete().eq("user_id", id).eq("leave_type_id", lt.id);
+      }
+      return supabase.from("employee_leave_quotas" as any).upsert({
+        user_id: id, leave_type_id: lt.id, annual_quota: Number(raw) || 0, updated_by: user.id,
+      }, { onConflict: "user_id,leave_type_id" });
+    });
+    const results = await Promise.all([...updates, ...overrideOps]);
     const firstErr = results.find((r) => r.error);
     setSavingLeave(false);
     if (firstErr?.error) { toast.error(firstErr.error.message); return false; }
@@ -1648,6 +1668,54 @@ const EmployeeProfile = () => {
                         <Switch disabled={!isAdmin} checked={!!lt.sandwich_leave} onCheckedChange={(v) => updateLeaveType(lt.id, { sandwich_leave: v })} />
                         <Label className="text-xs">Sandwich</Label>
                       </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {canManageThisEmployee && isAdmin && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{t("Individual Leave Quota")}</CardTitle>
+                <CardDescription>
+                  Overrides the default above for {fmt(profile.full_name)} only. Leave blank to use the organization default.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid gap-3">
+                  {leaveTypes.map((lt) => (
+                    <div key={lt.id} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center rounded-lg border p-3 bg-card">
+                      <div className="md:col-span-5">
+                        <div className="font-medium text-sm">{lt.name}</div>
+                        <div className="text-xs text-muted-foreground">Default: {lt.annual_quota} days</div>
+                      </div>
+                      <div className="md:col-span-4 space-y-1">
+                        <Label className="text-xs">Override (days)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.5"
+                          placeholder="Use default"
+                          value={quotaOverrides[lt.id] ?? ""}
+                          onChange={(e) =>
+                            setQuotaOverrides((prev) => ({ ...prev, [lt.id]: e.target.value }))
+                          }
+                        />
+                      </div>
+                      {quotaOverrides[lt.id] !== undefined && quotaOverrides[lt.id] !== "" && (
+                        <div className="md:col-span-3">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setQuotaOverrides((prev) => ({ ...prev, [lt.id]: "" }))}
+                          >
+                            Use default
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

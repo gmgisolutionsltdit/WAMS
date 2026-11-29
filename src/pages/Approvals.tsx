@@ -283,10 +283,14 @@ const Approvals = () => {
     if (bal) {
       await supabase.from("leave_balances").update({ used: (bal.used || 0) + Number(req.total_days) }).eq("id", bal.id);
     } else {
-      const { data: lt } = await supabase.from("leave_types").select("annual_quota").eq("id", req.leave_type_id).maybeSingle();
+      const [{ data: lt }, { data: override }] = await Promise.all([
+        supabase.from("leave_types").select("annual_quota").eq("id", req.leave_type_id).maybeSingle(),
+        supabase.from("employee_leave_quotas" as any).select("annual_quota").eq("user_id", req.user_id).eq("leave_type_id", req.leave_type_id).maybeSingle(),
+      ]);
+      const quota = (override as { annual_quota: number } | null)?.annual_quota ?? lt?.annual_quota ?? 0;
       await supabase.from("leave_balances").insert({
         user_id: req.user_id, leave_type_id: req.leave_type_id, year: new Date(req.start_date).getFullYear(),
-        allocated: lt?.annual_quota || 0, used: Number(req.total_days), carried_forward: 0,
+        allocated: quota, used: Number(req.total_days), carried_forward: 0,
       });
     }
   };
