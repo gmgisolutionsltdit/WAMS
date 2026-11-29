@@ -21,8 +21,10 @@ CREATE OR REPLACE FUNCTION public.is_working_day(_user_id uuid, _date date)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT
-    EXTRACT(DOW FROM _date)::int = ANY (
-      SELECT COALESCE(p.working_days, ARRAY[0, 1, 2, 3, 4]) FROM public.profiles p WHERE p.id = _user_id
+    EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = _user_id
+        AND EXTRACT(DOW FROM _date)::int = ANY (COALESCE(p.working_days, ARRAY[0, 1, 2, 3, 4]))
     )
     AND NOT EXISTS (
       SELECT 1 FROM public.holidays h
