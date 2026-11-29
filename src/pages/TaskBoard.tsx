@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, MessageSquare, Loader2, AlertCircle, CheckSquare, UserPlus, Tag, CalendarClock, ChevronDown } from "lucide-react";
+import { ArrowLeft, MessageSquare, Loader2, AlertCircle, CheckSquare, UserPlus, Tag, CalendarClock, ChevronDown, Paperclip } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -46,7 +46,8 @@ import { BoardSearchCreate } from "@/components/tasks/BoardSearchCreate";
 import { AddChecklistPopover } from "@/components/tasks/AddChecklistPopover";
 import { AddListInline } from "@/components/tasks/AddListInline";
 import { TaskChecklist } from "@/components/tasks/TaskChecklist";
-import { TaskAssigneesPopover } from "@/components/tasks/TaskAssigneesPopover";
+import { AddAttachmentPopover, TaskAttachmentsList, type TaskAttachment } from "@/components/tasks/TaskAttachments";
+import { uploadAttachments } from "@/lib/attachments";
 import { cn } from "@/lib/utils";
 import { recordRecentBoard } from "@/lib/boardPrefs";
 
@@ -77,7 +78,7 @@ const TaskBoard = () => {
   const [newComment, setNewComment] = useState("");
   const [checklists, setChecklists] = useState<TaskChecklistRow[]>([]);
   const [checklistItems, setChecklistItems] = useState<TaskChecklistItemRow[]>([]);
-  const [taskAssigneeIds, setTaskAssigneeIds] = useState<string[]>([]);
+  const [attachments, setAttachments] = useState<TaskAttachment[]>([]);
   const [checklistCounts, setChecklistCounts] = useState<Record<string, { done: number; total: number }>>({});
   const addChecklistTriggerRef = useRef<HTMLButtonElement>(null);
   // Trello's description is a collapsed "Add a more detailed description..."
@@ -86,7 +87,6 @@ const TaskBoard = () => {
   const [descriptionDraft, setDescriptionDraft] = useState("");
   const labelsTriggerRef = useRef<HTMLButtonElement>(null);
   const datesWrapperRef = useRef<HTMLDivElement>(null);
-  const membersWrapperRef = useRef<HTMLDivElement>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createColId, setCreateColId] = useState<string | null>(null);
@@ -451,48 +451,61 @@ const TaskBoard = () => {
     setActiveTask(t);
     setEditingDescription(false);
     openTaskIdRef.current = t.id;
-    const [{ data }, { data: cls }, { data: items }, { data: assignees }] = await Promise.all([
+    const [{ data }, { data: cls }, { data: items }, { data: attach }] = await Promise.all([
       supabase.from("task_comments").select("*").eq("task_id", t.id).order("created_at"),
       supabase.from("task_checklists").select("*").eq("task_id", t.id).order("position"),
       supabase.from("task_checklist_items").select("*").eq("task_id", t.id).order("position"),
-      supabase.from("task_assignees").select("user_id").eq("task_id", t.id),
+      supabase.from("task_attachments" as any).select("*").eq("task_id", t.id).order("created_at"),
     ]);
     if (openTaskIdRef.current !== t.id) return;
     setComments(data || []);
     setChecklists(cls || []);
     setChecklistItems(items || []);
-    setTaskAssigneeIds(((assignees || []) as { user_id: string }[]).map((a) => a.user_id));
+    setAttachments((attach || []) as unknown as TaskAttachment[]);
+  };
+
+  const refreshAttachments = async (taskId: string) => {
+    const { data } = await supabase.from("task_attachments" as any).select("*").eq("task_id", taskId).order("created_at");
+    if (openTaskIdRef.current !== taskId) return;
+    setAttachments((data || []) as unknown as TaskAttachment[]);
+  };
+
+  const addAttachmentLink = async (url: string, name: string) => {
+    if (!activeTask || !user) return;
+    const { error } = await supabase.from("task_attachments" as any).insert({
+      task_id: activeTask.id, kind: "link", url, name, created_by: user.id,
+    });
+    if (error) { toast.error(error.message); return; }
+    refreshAttachments(activeTask.id);
+  };
+
+  const addAttachmentFile = async (file: File) => {
+    if (!activeTask || !user) return;
+    try {
+      const [url] = await uploadAttachments([file], user.id);
+      const { error } = await supabase.from("task_attachments" as any).insert({
+        task_id: activeTask.id, kind: "file", url, name: file.name, created_by: user.id,
+      });
+      if (error) { toast.error(error.message); return; }
+      refreshAttachments(activeTask.id);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not upload file");
+    }
+  };
+
+  const deleteAttachment = async (id: string) => {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+    const { error } = await supabase.from("task_attachments" as any).delete().eq("id", id);
+    if (error) {
+      toast.error(error.message);
+      if (activeTask) refreshAttachments(activeTask.id);
+    }
   };
 
   const refreshChecklists = async (taskId: string) => {
     const { data } = await supabase.from("task_checklists").select("*").eq("task_id", taskId).order("position");
     if (openTaskIdRef.current !== taskId) return;
     setChecklists(data || []);
-  };
-
-  const toggleTaskAssignee = async (userId: string, checked: boolean) => {
-    if (!activeTask) return;
-    const taskId = activeTask.id;
-    if (checked) {
-      const { error } = await supabase.from("task_assignees").insert({ task_id: taskId, user_id: userId, assigned_by: user!.id });
-      if (error) { toast.error(error.message); return; }
-      setTaskAssigneeIds((prev) => [...prev, userId]);
-    } else {
-      const { error } = await supabase.from("task_assignees").delete().eq("task_id", taskId).eq("user_id", userId);
-      if (error) { toast.error(error.message); return; }
-      setTaskAssigneeIds((prev) => prev.filter((id) => id !== userId));
-    }
-    // Keep the legacy single assignee_id column pointing at one of the
-    // current assignees, so Kanban avatars / "My Tasks" filters / the
-    // calendar — which all still key off assignee_id — show someone rather
-    // than silently going blank the moment a task gets more than one member.
-    const { data: remaining } = await supabase.from("task_assignees").select("user_id").eq("task_id", taskId);
-    const nextPrimary = (remaining || [])[0]?.user_id || null;
-    if (nextPrimary !== activeTask.assignee_id) {
-      await supabase.from("tasks").update({ assignee_id: nextPrimary }).eq("id", taskId);
-      setActiveTask((at) => (at ? { ...at, assignee_id: nextPrimary } : at));
-      fetchAll();
-    }
   };
 
   const refreshChecklistItems = async (taskId: string) => {
@@ -941,7 +954,7 @@ const TaskBoard = () => {
 
       {/* Task Detail Dialog */}
       <Dialog open={!!activeTask} onOpenChange={(o) => { if (!o) { setActiveTask(null); openTaskIdRef.current = null; } }}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto top-8 translate-y-0" hideClose>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto top-8 translate-y-0">
           {activeTask && (
             <>
               <div className="-mt-1 -mx-1 mb-1">
@@ -965,31 +978,11 @@ const TaskBoard = () => {
                   />
                 </DialogTitle>
               </DialogHeader>
-              {/* Trello's row of quick-add shortcuts under the title: a "+ Add"
-                  menu (delegates to the same controls below it) followed by
-                  direct Labels / Dates / Checklist / Members buttons. */}
+              {/* Trello's row of quick-add shortcuts under the title: direct
+                  Labels / Dates / Checklist buttons (no "+ Add" menu or
+                  Members here — assignees are managed from the board/card
+                  menu instead). */}
               <div className="flex items-center gap-2 flex-wrap -mt-1">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" className="h-auto py-1.5">
-                      <Plus className="h-4 w-4 mr-1.5" /> Add
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuItem onClick={() => labelsTriggerRef.current?.click()}>
-                      <Tag className="h-3.5 w-3.5 mr-2" /> Labels
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => datesWrapperRef.current?.querySelector("button")?.click()}>
-                      <CalendarClock className="h-3.5 w-3.5 mr-2" /> Dates
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => addChecklistTriggerRef.current?.click()}>
-                      <CheckSquare className="h-3.5 w-3.5 mr-2" /> Checklist
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => membersWrapperRef.current?.querySelector("button")?.click()}>
-                      <UserPlus className="h-3.5 w-3.5 mr-2" /> Members
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
                 {boardId && (
                   <TaskLabelsPopover
                     boardId={boardId}
@@ -1021,14 +1014,15 @@ const TaskBoard = () => {
                     </Button>
                   }
                 />
-                <div ref={membersWrapperRef}>
-                  <TaskAssigneesPopover
-                    assignees={allAssignableProfiles.filter((p) => taskAssigneeIds.includes(p.id))}
-                    allEmployees={allAssignableProfiles}
-                    onToggle={toggleTaskAssignee}
-                    className="w-auto h-auto py-1.5"
-                  />
-                </div>
+                <AddAttachmentPopover
+                  onAddLink={addAttachmentLink}
+                  onAddFile={addAttachmentFile}
+                  trigger={
+                    <Button variant="outline" size="sm" className="h-auto py-1.5">
+                      <Paperclip className="h-4 w-4 mr-1.5" /> Attachment
+                    </Button>
+                  }
+                />
               </div>
               {(activeTask.labels?.length || 0) > 0 && (
                 <div className="flex flex-wrap gap-1.5">
@@ -1085,6 +1079,13 @@ const TaskBoard = () => {
                       </button>
                     )}
                   </div>
+
+                  <TaskAttachmentsList
+                    attachments={attachments}
+                    onAddLink={addAttachmentLink}
+                    onAddFile={addAttachmentFile}
+                    onDelete={deleteAttachment}
+                  />
 
                   {checklists.map((cl) => (
                     <TaskChecklist
