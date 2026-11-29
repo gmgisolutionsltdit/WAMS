@@ -784,6 +784,7 @@ const EmployeeManagement = () => {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-10">{t("SL")}</TableHead>
               <TableHead>{t("Employee")}</TableHead>
               <TableHead>{t("Wing")}</TableHead>
               <TableHead>{t("Projects")}</TableHead>
@@ -800,7 +801,7 @@ const EmployeeManagement = () => {
           <TableBody>
             {loadingList ? (
               <TableRow>
-                <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={12} className="text-center py-8 text-muted-foreground">
                   <div className="flex items-center justify-center gap-2">
                     <span className="inline-block h-4 w-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                     Loading employees…
@@ -809,19 +810,20 @@ const EmployeeManagement = () => {
               </TableRow>
             ) : fetchError ? (
               <TableRow>
-                <TableCell colSpan={11} className="text-center py-8 text-destructive">
+                <TableCell colSpan={12} className="text-center py-8 text-destructive">
                   <div className="font-medium">Failed to load employees</div>
                   <div className="text-xs text-muted-foreground mt-1">{fetchError}</div>
                 </TableCell>
               </TableRow>
             ) : filtered.length === 0 ? (
-              <TableRow><TableCell colSpan={11} className="text-center text-muted-foreground">No employees found</TableCell></TableRow>
-            ) : filtered.map((emp) => (
+              <TableRow><TableCell colSpan={12} className="text-center text-muted-foreground">No employees found</TableCell></TableRow>
+            ) : filtered.map((emp, idx) => (
               <TableRow
                 key={emp.id}
                 className="cursor-pointer"
                 onClick={() => navigate(`/employees/${emp.id}`)}
               >
+                <TableCell className="text-muted-foreground">{idx + 1}</TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Avatar className="h-9 w-9">

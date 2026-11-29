@@ -68,6 +68,10 @@ const Attendance = () => {
   const fetchData = () => {
     if (!user) return;
     const seq = ++fetchSeq.current;
+    // Best-effort auto-close of any session left open 10+ hours (forgot to
+    // clock out) — keeps this accurate even on a project where the pg_cron
+    // job isn't enabled, same pattern as Trash Bin's purge-on-load.
+    supabase.rpc("auto_close_stale_attendance" as any);
     Promise.all([
       supabase.from("attendance_logs").select("*").eq("user_id", user.id).order("date", { ascending: false }),
       supabase.from("profiles").select("office_start_time, office_end_time, late_grace_minutes, standard_daily_hours, unpaid_break_minutes, working_days, company_wing").eq("id", user.id).maybeSingle(),
