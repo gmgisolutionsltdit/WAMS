@@ -41,9 +41,14 @@ type Project = { id: string; description: string | null; visibility: Visibility 
 // items (Power-Ups, Custom Fields, Stickers, templates) and ones with no
 // WAMS equivalent (per-card archive, board-level Watch, Copy board,
 // email-to-board, abuse reports) are left out rather than shown unwired.
-export const BoardMenu = ({ project, canEdit, onOpenMembers, onProjectUpdated, onTaskRestored, onColumnRestored }: {
+export const BoardMenu = ({ project, canEdit, canEditVisibility, onOpenMembers, onProjectUpdated, onTaskRestored, onColumnRestored }: {
   project: Project;
   canEdit: boolean;
+  // Board owner / admin / a member promoted to the "Owner" member-role —
+  // a strict superset of canEdit (which gates Close board / delete list),
+  // since a member-role Owner can change Visibility without those rights.
+  // Falls back to canEdit when the caller doesn't track member roles.
+  canEditVisibility?: boolean;
   onOpenMembers: () => void;
   onProjectUpdated: (patch: Partial<Project>) => void;
   // Called after an archived card is restored, so the board can refetch it.
@@ -385,7 +390,7 @@ export const BoardMenu = ({ project, canEdit, onOpenMembers, onProjectUpdated, o
 
         {panel === "visibility" && (
           <div className="p-3 space-y-2">
-            <Select value={project.visibility} onValueChange={(v) => changeVisibility(v as Visibility)} disabled={!canEdit}>
+            <Select value={project.visibility} onValueChange={(v) => changeVisibility(v as Visibility)} disabled={!(canEditVisibility ?? canEdit)}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 {EDITABLE_VISIBILITIES.map((v) => (

@@ -232,7 +232,7 @@ export function KanbanColumn({
               {tasks.length}
             </span>
           </div>
-          {canDelete && (onDeleteColumn || onArchiveColumn || onCopyColumn) && (
+          {(canEditBoard || canDelete) && (onDeleteColumn || onArchiveColumn || onCopyColumn) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Column menu" onPointerDown={(e) => e.stopPropagation()}>
@@ -248,12 +248,12 @@ export function KanbanColumn({
                     <Copy className="h-3.5 w-3.5 mr-2" /> Copy list
                   </DropdownMenuItem>
                 )}
-                {onArchiveColumn && (
+                {canDelete && onArchiveColumn && (
                   <DropdownMenuItem onClick={() => onArchiveColumn(column.id)}>
                     <Archive className="h-3.5 w-3.5 mr-2" /> Archive this list
                   </DropdownMenuItem>
                 )}
-                {onDeleteColumn && (
+                {canDelete && onDeleteColumn && (
                   <DropdownMenuItem
                     onClick={() => onDeleteColumn(column.id)}
                     className="text-destructive"

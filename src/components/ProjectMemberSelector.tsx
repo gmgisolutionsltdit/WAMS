@@ -218,12 +218,15 @@ export const ProjectMemberSelector = ({ projectId, project, members, onChanged, 
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="outline" size="sm" className="h-8 gap-1" disabled={busyId === p.id}>
-                            {role === "viewer" ? "Viewer" : "Member"} <MoreHorizontal className="h-3.5 w-3.5" />
+                            {role === "owner" ? "Owner" : role === "viewer" ? "Viewer" : "Member"} <MoreHorizontal className="h-3.5 w-3.5" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => changeRole(p.id, "member")}>Make member</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => changeRole(p.id, "viewer")}>Make viewer</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => changeRole(p.id, "member")}>Member</DropdownMenuItem>
+                          {/* Grants the same board-settings rights as the actual
+                              owner (changing Visibility) without taking over
+                              projects.owner_id — see project_role_of in RLS. */}
+                          <DropdownMenuItem onClick={() => changeRole(p.id, "owner")}>Owner</DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             className="text-destructive focus:text-destructive"
