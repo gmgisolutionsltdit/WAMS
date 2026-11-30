@@ -99,12 +99,13 @@ const Payment = () => {
     const amount = Number(loanRequestForm.amount);
     const installments = Math.max(1, Math.round(Number(loanRequestForm.installments) || 1));
     if (!amount || amount <= 0) return toast.error("Amount must be greater than 0");
+    if (!loanRequestForm.reason.trim()) return toast.error("A reason is required to request a loan.");
     if (hasActiveLoan) return toast.error("You already have an active loan request.");
     const monthlyDeduction = Math.round((amount / installments) * 100) / 100;
     const { data: inserted, error } = await supabase.from("personal_advances").insert({
       user_id: user.id,
       amount,
-      reason: loanRequestForm.reason || null,
+      reason: loanRequestForm.reason.trim(),
       installments,
       monthly_deduction: monthlyDeduction,
       remaining_balance: amount,
@@ -309,9 +310,9 @@ const Payment = () => {
                   </div>
                   <div><Label>Request Date</Label><Input type="date" value={loanRequestForm.requestDate} onChange={(e) => setLoanRequestForm((f) => ({ ...f, requestDate: e.target.value }))} /></div>
                   <div><Label>Installment Month</Label><Input type="month" value={loanRequestForm.month} onChange={(e) => setLoanRequestForm((f) => ({ ...f, month: e.target.value }))} /></div>
-                  <div><Label>Reason</Label><Textarea value={loanRequestForm.reason} onChange={(e) => setLoanRequestForm((f) => ({ ...f, reason: e.target.value }))} /></div>
+                  <div><Label>Reason *</Label><Textarea value={loanRequestForm.reason} onChange={(e) => setLoanRequestForm((f) => ({ ...f, reason: e.target.value }))} /></div>
                 </div>
-                <DialogFooter><Button onClick={submitLoanRequest}>Submit</Button></DialogFooter>
+                <DialogFooter><Button onClick={submitLoanRequest} disabled={!loanRequestForm.reason.trim()}>Submit</Button></DialogFooter>
               </DialogContent>
             </Dialog>
           </div>
@@ -2083,6 +2084,7 @@ function ExpenseClaimsTab() {
   const submit = async () => {
     if (!form.amount) return toast.error("Amount required");
     if (!form.category) return toast.error("Category required");
+    if (!form.description.trim()) return toast.error("A reason/description is required.");
     const amount = Number(form.amount);
     const category = form.category === "Other" ? (form.otherCategory.trim() || "Other") : form.category;
     // Direction used to be a separate field the employee picked by hand; it's
@@ -2299,14 +2301,14 @@ function ExpenseClaimsTab() {
                 <div><Label>Amount</Label><Input type="number" value={form.amount} onChange={(e)=>setForm({...form, amount: e.target.value})} /></div>
                 <div><Label>Date</Label><Input type="date" value={form.claim_date} onChange={(e)=>setForm({...form, claim_date: e.target.value})} /></div>
               </div>
-              <div><Label>Description</Label><Textarea value={form.description} onChange={(e)=>setForm({...form, description: e.target.value})} /></div>
+              <div><Label>Description *</Label><Textarea value={form.description} onChange={(e)=>setForm({...form, description: e.target.value})} /></div>
               <div>
                 <Label>Receipt</Label>
                 <Input type="file" accept="image/*,application/pdf" onChange={(e)=>e.target.files?.[0] && uploadReceipt(e.target.files[0])} disabled={uploading} />
                 {form.receipt_url && <a className="text-xs text-primary underline" href={form.receipt_url} target="_blank" rel="noreferrer">View attached</a>}
               </div>
             </div>
-            <DialogFooter><Button onClick={submit} disabled={uploading}>{uploading ? "Uploading..." : "Submit"}</Button></DialogFooter>
+            <DialogFooter><Button onClick={submit} disabled={uploading || !form.description.trim()}>{uploading ? "Uploading..." : "Submit"}</Button></DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
