@@ -396,7 +396,7 @@ const OTRequests = () => {
                   </p>
                 )}
                 <div className="space-y-2">
-                  <Label>Reason</Label>
+                  <Label>Reason *</Label>
                   <Textarea placeholder="Describe the reason for overtime work..." value={reason} onChange={(e) => setReason(e.target.value)} required rows={3} />
                 </div>
                 <AttachmentsInput files={attachments} onChange={setAttachments} />

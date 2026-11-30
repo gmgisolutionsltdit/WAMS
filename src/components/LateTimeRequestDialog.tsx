@@ -120,7 +120,7 @@ export const LateTimeRequestDialog = ({ officeStartTime, officeEndTime, onSubmit
           <div><Label>New End Time</Label><Input type="time" value={form.requested_end_time} onChange={(e) => setForm((f) => ({ ...f, requested_end_time: e.target.value }))} /></div>
         </div>
         <div>
-          <Label>Reason</Label>
+          <Label>Reason *</Label>
           <Textarea rows={3} value={form.reason} onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))} />
         </div>
         <AttachmentsInput files={attachments} onChange={setAttachments} />
