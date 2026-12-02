@@ -69,7 +69,15 @@ export const BoardCreatePopover = ({ trigger, align = "end", onCreated }: {
       }
 
       const baseKey = slugKey(name);
-      let data: { id: string } | null = null;
+      // Generate ids client-side and insert with Prefer: return=minimal (no
+      // .select() chained) rather than relying on INSERT ... RETURNING. A
+      // row freshly inserted in the current command isn't necessarily
+      // visible yet to the SELECT-policy check Postgres runs to satisfy
+      // RETURNING (a self-referential-lookup RLS gotcha, independent of how
+      // permissive the INSERT policy itself is) — skipping RETURNING
+      // altogether sidesteps that class of bug entirely instead of relying
+      // on getting every RLS function's internals exactly right.
+      const projectId = crypto.randomUUID();
       let error: { code?: string; message: string } | null = null;
       // Sequential suffixes (BRD2, BRD3, ...) first, since those read best;
       // after a handful of collisions (e.g. many boards whose titles all
@@ -81,34 +89,30 @@ export const BoardCreatePopover = ({ trigger, align = "end", onCreated }: {
           : `${baseKey}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
         const res = await supabase
           .from("projects")
-          .insert({ key, name, owner_id: ownerId, visibility })
-          .select("id")
-          .single();
-        data = res.data;
+          .insert({ id: projectId, key, name, owner_id: ownerId, visibility });
         error = res.error;
         if (!error || error.code !== "23505") break;
       }
-      if (error || !data) { toast.error(error?.message || "Could not create board"); return; }
+      if (error) { toast.error(error.message || "Could not create board"); return; }
 
       // No default lists — a new board starts empty, same as Trello, and the
       // first list gets added via the board's own "Add a list" control.
-      const { data: board, error: boardError } = await supabase
+      const boardId = crypto.randomUUID();
+      const { error: boardError } = await supabase
         .from("task_boards")
-        .insert({ project_id: data.id, name: "Main Board", position: 0 })
-        .select("id")
-        .single();
-      if (boardError || !board) { toast.error(boardError?.message || "Board row could not be created"); return; }
+        .insert({ id: boardId, project_id: projectId, name: "Main Board", position: 0 });
+      if (boardError) { toast.error(boardError.message || "Board row could not be created"); return; }
 
       // Seed the same 6 unnamed labels Trello starts every new board with,
       // ready to rename/use immediately from the Labels popover.
       await supabase.from("task_labels").insert(
-        DEFAULT_BOARD_LABEL_COLORS.map((color, i) => ({ board_id: board.id, name: "", color, position: i })),
+        DEFAULT_BOARD_LABEL_COLORS.map((color, i) => ({ board_id: boardId, name: "", color, position: i })),
       );
 
       toast.success("Board created");
       setOpen(false);
       reset();
-      onCreated?.(data.id);
+      onCreated?.(projectId);
     } finally {
       setCreating(false);
     }
