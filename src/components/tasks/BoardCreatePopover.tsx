@@ -83,27 +83,22 @@ export const BoardCreatePopover = ({ trigger, align = "end", onCreated }: {
         error = res.error;
         if (!error || error.code !== "23505") break;
       }
-      if (error?.code === "42501") {
-        toast.error("Your session has expired — please sign out and sign in again, then retry.");
-        return;
-      }
       if (error || !data) { toast.error(error?.message || "Could not create board"); return; }
 
       // No default lists — a new board starts empty, same as Trello, and the
       // first list gets added via the board's own "Add a list" control.
-      const { data: board } = await supabase
+      const { data: board, error: boardError } = await supabase
         .from("task_boards")
         .insert({ project_id: data.id, name: "Main Board", position: 0 })
         .select("id")
         .single();
+      if (boardError || !board) { toast.error(boardError?.message || "Board row could not be created"); return; }
 
       // Seed the same 6 unnamed labels Trello starts every new board with,
       // ready to rename/use immediately from the Labels popover.
-      if (board) {
-        await supabase.from("task_labels").insert(
-          DEFAULT_BOARD_LABEL_COLORS.map((color, i) => ({ board_id: board.id, name: "", color, position: i })),
-        );
-      }
+      await supabase.from("task_labels").insert(
+        DEFAULT_BOARD_LABEL_COLORS.map((color, i) => ({ board_id: board.id, name: "", color, position: i })),
+      );
 
       toast.success("Board created");
       setOpen(false);
