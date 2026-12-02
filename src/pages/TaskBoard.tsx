@@ -411,7 +411,14 @@ const TaskBoard = () => {
     if (!form.title || !createColId || !boardId) { toast.error("Title required"); return; }
     const col = columns.find((c) => c.id === createColId);
     const ticketKey = `${project?.key}-${taskCounter + 1}`;
+    // Generate the id client-side and add the card to local state right
+    // away instead of waiting on the realtime refetch — if that channel is
+    // ever slow or drops the event, the card would otherwise look like it
+    // was never created even though the insert succeeded.
+    const newId = crypto.randomUUID();
+    const position = tasksByColumn[createColId]?.length || 0;
     const { error } = await supabase.from("tasks").insert({
+      id: newId,
       project_id: projectId!,
       board_id: boardId,
       column_id: createColId,
@@ -423,9 +430,15 @@ const TaskBoard = () => {
       assignee_id: form.assignee_id || null,
       reporter_id: user!.id,
       due_date: form.due_date || null,
-      position: tasksByColumn[createColId]?.length || 0,
+      position,
     });
     if (error) { toast.error(error.message); return; }
+    setTasks((prev) => [...prev, {
+      id: newId, ticket_key: ticketKey, title: form.title, description: form.description || null,
+      priority: form.priority, assignee_id: form.assignee_id || null, due_date: form.due_date || null,
+      column_id: createColId, status: col?.status || "todo", position, labels: null,
+    } as KanbanTask]);
+    setTaskCounter((c) => c + 1);
     toast.success("Task created");
     setCreateOpen(false);
   };
@@ -462,7 +475,13 @@ const TaskBoard = () => {
       setTasks((prev) => prev.map((t) => (shiftedIds.has(t.id) ? { ...t, position: t.position + 1 } : t)));
     }
     const ticketKey = `${project?.key}-${taskCounter + 1}`;
+    // Generate the id client-side and add the card to local state right
+    // away instead of waiting on the realtime refetch — if that channel is
+    // ever slow or drops the event, the card would otherwise look like it
+    // was never created even though the insert succeeded.
+    const newId = crypto.randomUUID();
     const { error } = await supabase.from("tasks").insert({
+      id: newId,
       project_id: projectId!,
       board_id: boardId,
       column_id: columnId,
@@ -474,6 +493,11 @@ const TaskBoard = () => {
       position: insertPos,
     });
     if (error) { toast.error(error.message); fetchAll(); return false; }
+    setTasks((prev) => [...prev, {
+      id: newId, ticket_key: ticketKey, title: trimmed, description: null,
+      priority: "medium", assignee_id: null, due_date: null,
+      column_id: columnId, status: col?.status || "todo", position: insertPos, labels: null,
+    } as KanbanTask]);
     // Advance locally rather than wait for the realtime refetch — the
     // inline form stays open for back-to-back submits, and two quick
     // creates before that refetch lands would otherwise reuse the same
