@@ -38,6 +38,7 @@ interface Props {
   onArchiveTask?: (task: KanbanTask) => void;
   onCopyTask?: (task: KanbanTask) => void;
   onMoveTask?: (task: KanbanTask) => void;
+  onMirrorTask?: (task: KanbanTask) => void;
   boardId?: string;
   boardLabels?: TaskLabel[];
   onToggleTaskLabel?: (task: KanbanTask, labelId: string) => void;
@@ -66,6 +67,7 @@ export function KanbanColumn({
   onArchiveTask,
   onCopyTask,
   onMoveTask,
+  onMirrorTask,
   boardId,
   boardLabels,
   onToggleTaskLabel,
@@ -287,6 +289,7 @@ export function KanbanColumn({
                 canEditCard={!!canEditBoard}
                 onCopy={onCopyTask ? () => onCopyTask(t) : undefined}
                 onMove={onMoveTask ? () => onMoveTask(t) : undefined}
+                onMirror={onMirrorTask ? () => onMirrorTask(t) : undefined}
                 boardId={boardId}
                 boardLabels={boardLabels}
                 onToggleLabel={onToggleTaskLabel ? (labelId) => onToggleTaskLabel(t, labelId) : undefined}

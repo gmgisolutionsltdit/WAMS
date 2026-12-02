@@ -26,6 +26,7 @@ import { TaskDatesPopover } from "@/components/tasks/TaskDatesPopover";
 import { TaskLabelsPopover } from "@/components/tasks/TaskLabelsPopover";
 import { MoveCardDialog } from "@/components/tasks/MoveCardDialog";
 import { CopyCardDialog } from "@/components/tasks/CopyCardDialog";
+import { MirrorCardDialog } from "@/components/tasks/MirrorCardDialog";
 import { DEFAULT_BOARD_LABEL_COLORS, type TaskLabel } from "@/lib/taskLabels";
 import { useBoardAssignableProfiles } from "@/hooks/useBoardAssignableProfiles";
 import {
@@ -178,20 +179,56 @@ const TaskBoard = () => {
         supabase.from("tasks").select("id", { count: "exact", head: true }).eq("project_id", projectId),
       ]);
       setColumns((cols || []) as KanbanColumnData[]);
-      setTasks((tks || []) as KanbanTask[]);
+
+      // A mirror card's own row only really holds project_id/column_id/
+      // position/mirror_of_task_id — its title/description/labels/priority/
+      // due date/assignee on the board face always reflect the original
+      // card live, same as Trello's own Mirror cards, so overlay those
+      // fields from the original before this board ever renders it.
+      let effectiveTasks = (tks || []) as KanbanTask[];
+      const mirrorIds = effectiveTasks.filter((t) => t.mirror_of_task_id).map((t) => t.mirror_of_task_id as string);
+      if (mirrorIds.length > 0) {
+        const { data: originals } = await supabase.from("tasks").select("*").in("id", mirrorIds);
+        const originalById = new Map((originals || []).map((o: any) => [o.id, o]));
+        effectiveTasks = effectiveTasks.map((t) => {
+          if (!t.mirror_of_task_id) return t;
+          const original = originalById.get(t.mirror_of_task_id);
+          if (!original) return t;
+          return {
+            ...t,
+            title: original.title,
+            description: original.description,
+            priority: original.priority,
+            due_date: original.due_date,
+            start_date: original.start_date,
+            assignee_id: original.assignee_id,
+            labels: original.labels,
+            completed_at: original.completed_at,
+          };
+        });
+      }
+      setTasks(effectiveTasks);
       setTaskCounter(totalCount || 0);
 
-      const taskIds = (tks || []).map((t: any) => t.id);
-      if (taskIds.length > 0) {
+      // Checklist progress shown on a mirror card is the original's own
+      // checklist, so look its counts up under the original's id but store
+      // them keyed by the mirror's own id (what KanbanColumn looks up by).
+      const effectiveIdForChecklist = new Map(effectiveTasks.map((t) => [t.id, t.mirror_of_task_id || t.id]));
+      const checklistLookupIds = Array.from(new Set(Array.from(effectiveIdForChecklist.values())));
+      if (checklistLookupIds.length > 0) {
         const { data: items } = await supabase
           .from("task_checklist_items")
           .select("task_id, done")
-          .in("task_id", taskIds);
-        const counts: Record<string, { done: number; total: number }> = {};
+          .in("task_id", checklistLookupIds);
+        const rawCounts: Record<string, { done: number; total: number }> = {};
         (items || []).forEach((it: any) => {
-          if (!counts[it.task_id]) counts[it.task_id] = { done: 0, total: 0 };
-          counts[it.task_id].total += 1;
-          if (it.done) counts[it.task_id].done += 1;
+          if (!rawCounts[it.task_id]) rawCounts[it.task_id] = { done: 0, total: 0 };
+          rawCounts[it.task_id].total += 1;
+          if (it.done) rawCounts[it.task_id].done += 1;
+        });
+        const counts: Record<string, { done: number; total: number }> = {};
+        effectiveIdForChecklist.forEach((lookupId, ownId) => {
+          if (rawCounts[lookupId]) counts[ownId] = rawCounts[lookupId];
         });
         setChecklistCounts(counts);
       } else {
@@ -447,7 +484,17 @@ const TaskBoard = () => {
 
   const openTaskIdRef = useRef<string | null>(null);
 
-  const openTask = async (t: KanbanTask) => {
+  const openTask = async (clicked: KanbanTask) => {
+    // A mirror card has no content of its own — opening one opens the real
+    // original card's detail dialog instead, same as Trello's own Mirror
+    // cards ("view and edit the original card's details without leaving
+    // the board you're on").
+    let t = clicked;
+    if (clicked.mirror_of_task_id) {
+      const { data: original } = await supabase.from("tasks").select("*").eq("id", clicked.mirror_of_task_id).maybeSingle();
+      if (!original) { toast.error("Original card could not be found"); return; }
+      t = original as KanbanTask;
+    }
     setActiveTask(t);
     setEditingDescription(false);
     openTaskIdRef.current = t.id;
@@ -630,7 +677,10 @@ const TaskBoard = () => {
   const toggleComplete = async (task: KanbanTask) => {
     const next = task.completed_at ? null : new Date().toISOString();
     setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, completed_at: next } : t)));
-    const { error } = await supabase.from("tasks").update({ completed_at: next }).eq("id", task.id);
+    // A mirror card's completion state is the original's own — toggling it
+    // here updates the real original task, not the mirror row itself.
+    const targetId = task.mirror_of_task_id || task.id;
+    const { error } = await supabase.from("tasks").update({ completed_at: next }).eq("id", targetId);
     if (error) { toast.error(error.message); fetchAll(); }
   };
 
@@ -653,6 +703,10 @@ const TaskBoard = () => {
   // Opens the Trello-style "Move card" dialog (Board → List → Position);
   // the dialog itself performs the update once the user confirms.
   const [moveDialogTask, setMoveDialogTask] = useState<KanbanTask | null>(null);
+
+  // Opens the Trello-style "Mirror card" dialog (Board → List → Position);
+  // the dialog itself inserts the mirror row once the user confirms.
+  const [mirrorDialogTask, setMirrorDialogTask] = useState<KanbanTask | null>(null);
 
   /* ---------- Column CRUD ---------- */
   const addColumn = async (name: string) => {
@@ -878,6 +932,7 @@ const TaskBoard = () => {
                 onArchiveTask={archiveTask}
                 onCopyTask={setCopyDialogTask}
                 onMoveTask={setMoveDialogTask}
+                onMirrorTask={setMirrorDialogTask}
                 boardId={boardId || undefined}
                 boardLabels={boardLabels}
                 onToggleTaskLabel={toggleTaskLabel}
@@ -1168,6 +1223,12 @@ const TaskBoard = () => {
             currentTaskBoardId={boardId}
             onClose={() => setCopyDialogTask(null)}
             onCopied={fetchAll}
+          />
+          <MirrorCardDialog
+            task={mirrorDialogTask}
+            currentProjectId={projectId}
+            onClose={() => setMirrorDialogTask(null)}
+            onMirrored={fetchAll}
           />
         </>
       )}
