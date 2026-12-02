@@ -1,5 +1,4 @@
 import { ReactNode, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +34,6 @@ export const BoardCreatePopover = ({ trigger, align = "end", onCreated }: {
   align?: "start" | "end";
   onCreated?: (projectId: string) => void;
 }) => {
-  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"menu" | "form">("menu");
   const [title, setTitle] = useState("");
@@ -53,15 +51,22 @@ export const BoardCreatePopover = ({ trigger, align = "end", onCreated }: {
     if (!name || creating) return;
     setCreating(true);
     try {
-      // Re-fetch the authenticated user right before the insert instead of
-      // trusting the possibly-stale id already in React context — a long-idle
-      // tab or an expired/refreshed session can otherwise send an owner_id
-      // that no longer matches what Postgres's RLS check (auth.uid() =
-      // owner_id) sees, surfacing as a confusing raw
+      // Force the access token to refresh before the insert, then re-fetch
+      // the authenticated user from that fresh token, instead of trusting
+      // the possibly-stale id already in React context. A long-idle tab can
+      // leave supabase-js holding an access token that's already expired;
+      // every request built from it gets rejected at the RLS layer before
+      // Postgres ever compares auth.uid() to owner_id, surfacing as a raw
       // "new row violates row-level security policy" toast for any role.
-      const { data: authData } = await supabase.auth.getUser();
-      const ownerId = authData.user?.id || user?.id;
-      if (!ownerId) { toast.error("Your session has expired — please sign in again."); return; }
+      // refreshSession() is a no-op if the current token is still valid, so
+      // this costs nothing on the common path.
+      await supabase.auth.refreshSession();
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      const ownerId = authData.user?.id;
+      if (authError || !ownerId) {
+        toast.error("Your session has expired — please sign out and sign in again, then retry.");
+        return;
+      }
 
       const baseKey = slugKey(name);
       let data: { id: string } | null = null;
