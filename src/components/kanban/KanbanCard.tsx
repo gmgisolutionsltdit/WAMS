@@ -31,6 +31,7 @@ export type KanbanTask = {
   completed_at?: string | null;
   archived?: boolean;
   labels?: string[] | null;
+  mirror_of_task_id?: string | null;
 };
 
 export type Profile = {
@@ -56,6 +57,7 @@ interface Props {
    * viewer can't edit the board, same gating as archive/complete. */
   onCopy?: () => void;
   onMove?: () => void;
+  onMirror?: () => void;
   boardId?: string;
   boardLabels?: TaskLabel[];
   onToggleLabel?: (labelId: string) => void;
@@ -80,6 +82,7 @@ export function KanbanCard({
   checklistDone = 0,
   onCopy,
   onMove,
+  onMirror,
   boardId,
   boardLabels = [],
   onToggleLabel,
@@ -129,7 +132,7 @@ export function KanbanCard({
       )}
 
       <div className="flex items-center justify-end mb-1.5">
-        {!isOverlay && canManageCard && (onCopy || onMove || onToggleLabel || onArchive) && (
+        {!isOverlay && canManageCard && (onCopy || onMove || onMirror || onToggleLabel || onArchive) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -153,10 +156,12 @@ export function KanbanCard({
                   <ArrowRightLeft className="h-3.5 w-3.5 mr-2" /> Move
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem disabled>
-                <Sparkles className="h-3.5 w-3.5 mr-2" /> Mirror <span className="ml-auto text-[10px] text-muted-foreground">Coming soon</span>
-              </DropdownMenuItem>
-              {onToggleLabel && boardId && canEditCard && (
+              {onMirror && canEditCard && !task.mirror_of_task_id && (
+                <DropdownMenuItem onClick={onMirror}>
+                  <Sparkles className="h-3.5 w-3.5 mr-2" /> Mirror
+                </DropdownMenuItem>
+              )}
+              {onToggleLabel && boardId && canEditCard && !task.mirror_of_task_id && (
                 <DropdownMenuItem onClick={() => setLabelsOpen(true)}>
                   <Tag className="h-3.5 w-3.5 mr-2" /> Edit labels
                 </DropdownMenuItem>
@@ -201,6 +206,9 @@ export function KanbanCard({
             task.completed_at && "text-muted-foreground",
           )}
         >
+          {task.mirror_of_task_id && (
+            <Sparkles className="inline-block h-3 w-3 mr-1 -mt-0.5 text-muted-foreground" aria-label="Mirror card" />
+          )}
           {task.title}
         </h4>
         {!isOverlay && task.completed_at && onArchive && canArchive && (
