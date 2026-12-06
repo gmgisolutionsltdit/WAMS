@@ -901,9 +901,11 @@ const TaskBoard = () => {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setMembersOpen(true)}>
-            <UserPlus className="mr-1 h-4 w-4" /> Share ({members.length})
-          </Button>
+          {project.visibility !== "private" && (
+            <Button variant="outline" size="sm" onClick={() => setMembersOpen(true)}>
+              <UserPlus className="mr-1 h-4 w-4" /> Share ({members.length})
+            </Button>
+          )}
           <ProjectMemberSelector
             projectId={projectId!}
             project={project}
