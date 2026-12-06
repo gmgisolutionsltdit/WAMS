@@ -1103,6 +1103,19 @@ const TaskBoard = () => {
                   }
                 />
               </div>
+              <div className="max-w-xs">
+                <Label className="text-xs text-muted-foreground">{t("Assignee")}</Label>
+                {/* The one person a reminder notification for this card's
+                    due date actually goes to — board "Share" only grants
+                    board access, it doesn't assign the card to anyone. */}
+                <EmployeePicker
+                  value={activeTask.assignee_id}
+                  onChange={(id) => updateTask({ assignee_id: id })}
+                  allowUnassigned
+                  placeholder={t("Unassigned")}
+                  className="h-8 mt-1"
+                />
+              </div>
               {(activeTask.labels?.length || 0) > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {activeTask.labels!.map((id) => {
