@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 const RECURRING_OPTIONS = [
   { value: "none", label: "Never" },
   { value: "daily", label: "Daily" },
-  { value: "weekdays", label: "Monday to Friday" },
   { value: "weekly", label: "Weekly" },
   { value: "monthly", label: "Monthly" },
 ];
