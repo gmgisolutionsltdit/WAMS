@@ -24,7 +24,12 @@ type TableName =
   | "task_activity"
   | "task_watchers"
   | "sop_documents"
-  | "sop_updates";
+  | "sop_updates"
+  | "communities"
+  | "community_members"
+  | "community_groups"
+  | "community_group_members"
+  | "community_group_messages";
 
 /**
  * Subscribes to postgres_changes for a table.
