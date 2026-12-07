@@ -536,20 +536,22 @@ const Dashboard = () => {
           </CardContent>
         </Card>
 
-        <Card className="shadow-card border-l-4 border-l-success">
-          <CardHeader className="pb-2"><CardDescription>Recent Sessions</CardDescription></CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold tabular-nums">{recentLogs.length}</div>
-            <p className="text-xs text-muted-foreground mt-1">days logged in last 10</p>
-            <div className="mt-3 flex items-end gap-1 h-10">
-              {recentLogs.slice(0, 10).reverse().map((l, i) => {
-                const h = Number(l.total_hours || 0);
-                const pct = Math.min(100, (h / 10) * 100);
-                return <div key={i} title={`${l.date}: ${h}h`} className="flex-1 rounded-sm bg-gradient-hero opacity-80 hover:opacity-100 transition" style={{ height: `${pct}%` }} />;
-              })}
-            </div>
-          </CardContent>
-        </Card>
+        {role === "admin" && (
+          <Card className="shadow-card border-l-4 border-l-success">
+            <CardHeader className="pb-2"><CardDescription>Recent Sessions</CardDescription></CardHeader>
+            <CardContent>
+              <div className="text-3xl font-bold tabular-nums">{recentLogs.length}</div>
+              <p className="text-xs text-muted-foreground mt-1">days logged in last 10</p>
+              <div className="mt-3 flex items-end gap-1 h-10">
+                {recentLogs.slice(0, 10).reverse().map((l, i) => {
+                  const h = Number(l.total_hours || 0);
+                  const pct = Math.min(100, (h / 10) * 100);
+                  return <div key={i} title={`${l.date}: ${h}h`} className="flex-1 rounded-sm bg-gradient-hero opacity-80 hover:opacity-100 transition" style={{ height: `${pct}%` }} />;
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Self-service time actions — available to every role */}
