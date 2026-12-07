@@ -697,6 +697,9 @@ const Approvals = () => {
                     <TableHead>{t("Employee")}</TableHead>
                     <TableHead>{t("Date")}</TableHead>
                     <TableHead>{t("Hours")}</TableHead>
+                    <TableHead>{t("Start Overtime")}</TableHead>
+                    <TableHead>{t("End Overtime")}</TableHead>
+                    <TableHead>{t("Applied At")}</TableHead>
                     <TableHead>{t("Reason")}</TableHead>
                     <TableHead>{t("Note")}</TableHead>
                     <TableHead>{t("Actions")}</TableHead>
@@ -704,12 +707,15 @@ const Approvals = () => {
                 </TableHeader>
                 <TableBody>
                   {pending.length === 0 ? (
-                    <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">No pending requests</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">No pending requests</TableCell></TableRow>
                   ) : pending.map((req) => (
                     <TableRow key={req.id}>
                       <TableCell className="font-medium">{(req.profiles as any)?.full_name || (req.profiles as any)?.email || "Unknown"}</TableCell>
                       <TableCell>{format(new Date(req.date), "MMM d, yyyy")}</TableCell>
                       <TableCell><Badge>{req.requested_hours}h</Badge></TableCell>
+                      <TableCell className="text-sm whitespace-nowrap">{req.start_time ? String(req.start_time).slice(0, 5) : "—"}</TableCell>
+                      <TableCell className="text-sm whitespace-nowrap">{req.end_time ? String(req.end_time).slice(0, 5) : "—"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{format(new Date(req.created_at), "MMM d, h:mm a")}</TableCell>
                       <TableCell className="max-w-48 truncate">
                         {req.reason}
                         <AttachmentThumbnails urls={req.attachments} />
