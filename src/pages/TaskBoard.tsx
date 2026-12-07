@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { EmployeePicker } from "@/components/EmployeePicker";
+import { TaskAssigneesPopover } from "@/components/tasks/TaskAssigneesPopover";
 import { ProjectMemberSelector } from "@/components/ProjectMemberSelector";
 import { BoardMenu } from "@/components/tasks/BoardMenu";
 import { TaskDatesPopover } from "@/components/tasks/TaskDatesPopover";
@@ -80,6 +81,7 @@ const TaskBoard = () => {
   const [checklists, setChecklists] = useState<TaskChecklistRow[]>([]);
   const [checklistItems, setChecklistItems] = useState<TaskChecklistItemRow[]>([]);
   const [attachments, setAttachments] = useState<TaskAttachment[]>([]);
+  const [taskAssigneeIds, setTaskAssigneeIds] = useState<string[]>([]);
   const [checklistCounts, setChecklistCounts] = useState<Record<string, { done: number; total: number }>>({});
   const addChecklistTriggerRef = useRef<HTMLButtonElement>(null);
   // Trello's description is a collapsed "Add a more detailed description..."
@@ -522,17 +524,33 @@ const TaskBoard = () => {
     setActiveTask(t);
     setEditingDescription(false);
     openTaskIdRef.current = t.id;
-    const [{ data }, { data: cls }, { data: items }, { data: attach }] = await Promise.all([
+    const [{ data }, { data: cls }, { data: items }, { data: attach }, { data: assignees }] = await Promise.all([
       supabase.from("task_comments").select("*").eq("task_id", t.id).order("created_at"),
       supabase.from("task_checklists").select("*").eq("task_id", t.id).order("position"),
       supabase.from("task_checklist_items").select("*").eq("task_id", t.id).order("position"),
       supabase.from("task_card_attachments" as any).select("*").eq("task_id", t.id).order("created_at"),
+      supabase.from("task_assignees" as any).select("user_id").eq("task_id", t.id),
     ]);
     if (openTaskIdRef.current !== t.id) return;
     setComments(data || []);
     setChecklists(cls || []);
     setChecklistItems(items || []);
     setAttachments((attach || []) as unknown as TaskAttachment[]);
+    setTaskAssigneeIds(((assignees || []) as { user_id: string }[]).map((a) => a.user_id));
+  };
+
+  const toggleAssignee = async (userId: string) => {
+    if (!activeTask || !user) return;
+    const isSelected = taskAssigneeIds.includes(userId);
+    setTaskAssigneeIds((prev) => (isSelected ? prev.filter((id) => id !== userId) : [...prev, userId]));
+    const taskId = activeTask.id;
+    if (isSelected) {
+      const { error } = await supabase.from("task_assignees" as any).delete().eq("task_id", taskId).eq("user_id", userId);
+      if (error) { toast.error(error.message); setTaskAssigneeIds((prev) => [...prev, userId]); }
+    } else {
+      const { error } = await supabase.from("task_assignees" as any).insert({ task_id: taskId, user_id: userId, assigned_by: user.id });
+      if (error) { toast.error(error.message); setTaskAssigneeIds((prev) => prev.filter((id) => id !== userId)); }
+    }
   };
 
   const refreshAttachments = async (taskId: string) => {
@@ -1107,14 +1125,16 @@ const TaskBoard = () => {
               </div>
               <div className="max-w-xs">
                 <Label className="text-xs text-muted-foreground">{t("Assignee")}</Label>
-                {/* The one person a reminder notification for this card's
-                    due date actually goes to — board "Share" only grants
-                    board access, it doesn't assign the card to anyone. */}
-                <EmployeePicker
-                  value={activeTask.assignee_id}
-                  onChange={(id) => updateTask({ assignee_id: id })}
-                  allowUnassigned
-                  placeholder={t("Unassigned")}
+                {/* Everyone checked here gets this card's own due-date
+                    reminder notification — board "Share" only grants board
+                    access, it doesn't assign the card to anyone. Options
+                    are this board's own members (whoever Share added, plus
+                    its owner — already a member on every board), not every
+                    employee in the company. */}
+                <TaskAssigneesPopover
+                  members={members.map((m) => profileFor(m.user_id)).filter((p): p is Profile => !!p)}
+                  selectedIds={taskAssigneeIds}
+                  onToggle={toggleAssignee}
                   className="h-8 mt-1"
                 />
               </div>
