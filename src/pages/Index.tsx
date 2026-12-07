@@ -450,7 +450,7 @@ const Dashboard = () => {
       </Dialog>
 
       {/* Employee Section */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className={`grid gap-4 ${role === "admin" ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
         <Card className="shadow-card border-l-4 border-l-info">
           <CardHeader className="pb-2"><CardDescription>Today's Status</CardDescription></CardHeader>
           <CardContent className="flex flex-col items-center gap-3">
