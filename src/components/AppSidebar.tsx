@@ -1,4 +1,4 @@
-import { Clock, LayoutDashboard, CalendarDays, FileText, CheckSquare, BarChart3, LogOut, Users, CalendarHeart, CalendarCheck, FolderKanban, Megaphone, Banknote, TrendingUp, BookOpenCheck, IdCard, UserCircle, HandCoins, ClipboardList, Trash2 } from "lucide-react";
+import { Clock, LayoutDashboard, CalendarDays, FileText, CheckSquare, BarChart3, LogOut, Users, CalendarHeart, CalendarCheck, FolderKanban, Megaphone, Banknote, TrendingUp, BookOpenCheck, IdCard, UserCircle, HandCoins, ClipboardList, Trash2, MessagesSquare } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -26,6 +26,7 @@ const employeeItems = [
   { title: "Team Member Details", url: "/team-member-details", icon: IdCard },
   { title: "Payment", url: "/payment", icon: HandCoins },
   { title: "Notice Board", url: "/notices", icon: Megaphone },
+  { title: "Community", url: "/community", icon: MessagesSquare },
   { title: "SOP", url: "/sop", icon: BookOpenCheck },
   { title: "Tasks", url: "/tasks", icon: FolderKanban },
 ];

@@ -28,6 +28,7 @@ import EmployeeProfile from "./pages/EmployeeProfile";
 import Loans from "./pages/Loans";
 import Payment from "./pages/Payment";
 import NoticeBoard from "./pages/NoticeBoard";
+import Community from "./pages/Community";
 import SOP from "./pages/SOP";
 import TeamMemberDetails from "./pages/TeamMemberDetails";
 import PerformanceEvaluation from "./pages/PerformanceEvaluation";
@@ -101,6 +102,7 @@ const AppRoutes = () => (
       <Route path="/trash" element={<RoleGate allow={["admin"]}><TrashBin /></RoleGate>} />
       <Route path="/payment" element={<Payment />} />
       <Route path="/notices" element={<NoticeBoard />} />
+      <Route path="/community" element={<Community />} />
       <Route path="/sop" element={<SOP />} />
       <Route path="/team-member-details" element={<TeamMemberDetails />} />
     </Route>
