@@ -200,7 +200,8 @@ const OTRequests = () => {
         .insert({
           user_id: user.id, date, requested_hours: calculatedHours, original_hours: calculatedHours, reason, attachments: attachmentUrls,
           start_time: !useCurrentTime && startTime ? startTime : null,
-        })
+          end_time: !useCurrentTime && endTime ? endTime : null,
+        } as never)
         .select()
         .single();
       if (error) throw error;
