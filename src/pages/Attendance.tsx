@@ -482,6 +482,14 @@ const Attendance = () => {
           <p className="text-xs text-muted-foreground">
             Multiple punches on the same day are merged into one record — expand a row to see each session.
           </p>
+          {/* Temporary raw-data diagnostic — shows exactly what the database
+              returned for this user, with no month filter or merging, so a
+              "missing attendance" report can be confirmed or ruled out
+              without needing DevTools. Remove once the investigation is
+              done. */}
+          <p className="text-[11px] text-muted-foreground mt-1 font-mono">
+            DEBUG: {logs.length} raw attendance_logs rows total — dates: {logs.map((l) => l.date).join(", ") || "(none)"}
+          </p>
         </div>
         {/* Day count for the month currently shown below — one attendance
             record per calendar day (mergeDailySessions already merges
