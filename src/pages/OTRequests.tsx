@@ -358,17 +358,15 @@ const OTRequests = () => {
                     />
                   </div>
                 </div>
-                {role !== "employee" && (
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={useCurrentTime}
-                      onChange={(e) => setUseCurrentTime(e.target.checked)}
-                      className="h-4 w-4"
-                    />
-                    Send with current time only (skip start/end time, enter hours directly)
-                  </label>
-                )}
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={useCurrentTime}
+                    onChange={(e) => setUseCurrentTime(e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  Send with current time only (skip start/end time, enter hours directly)
+                </label>
                 {useCurrentTime ? (
                   <div className="space-y-2">
                     <Label>Hours</Label>
