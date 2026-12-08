@@ -246,18 +246,23 @@ export const ManualTimeEntryDialog = ({ onSubmitted, trigger, initial, supersede
         .from("manual_time_requests").insert(payload).select().single();
       if (error) throw error;
 
-      // Every manual entry — admin's own included — goes to Pending Approvals
-      // first, so the OT it carries never lands on the Attendance OT column
-      // un-reviewed. An admin can still approve their own from there (no
-      // other role to hand it to), but it's an explicit second step, not an
-      // automatic apply-on-submit.
-      await notifyManagersAndAdmins(
-        "Manual Time Entry Request",
-        `${user.email} submitted a manual time entry for ${form.date} (${computed.total}h).`,
-        inserted.id,
-        { route: "/approvals", type: "manual_time_request", requesterId: user.id },
-      );
-      toast.success("Manual entry submitted for approval");
+      if (isAdmin) {
+        // Admin entries are self-approved and applied to attendance immediately.
+        const { error: appErr } = await supabase
+          .from("manual_time_requests")
+          .update({ status: "approved", approved_by: user.id })
+          .eq("id", inserted.id);
+        if (appErr) throw appErr;
+        toast.success("Manual entry recorded and applied");
+      } else {
+        await notifyManagersAndAdmins(
+          "Manual Time Entry Request",
+          `${user.email} submitted a manual time entry for ${form.date} (${computed.total}h).`,
+          inserted.id,
+          { route: "/approvals", type: "manual_time_request", requesterId: user.id },
+        );
+        toast.success("Manual entry submitted for approval");
+      }
       setOpen(false);
       onSubmitted?.();
     } catch (e: any) {
